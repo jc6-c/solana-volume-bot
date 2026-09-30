@@ -1,4 +1,4 @@
-import { EmbedBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 import { config } from "./config.js";
 import type { Candidate } from "./scanner.js";
 import { isWatchSpike, type WatchStatus } from "./watchlist.js";
@@ -104,6 +104,15 @@ export function candidateEmbed(c: Candidate, title?: string): EmbedBuilder {
   }
   if (pair.info?.imageUrl) e.setThumbnail(pair.info.imageUrl);
   return e.setFooter({ text: "Not financial advice · most memecoins go to zero" }).setTimestamp();
+}
+
+/** Copy CA / Refresh / Delete buttons under a token alert. Handled in index.ts by customId prefix. */
+export function candidateButtons(mint: string) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`ca:${mint}`).setLabel("Copy CA").setEmoji("📋").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`refresh:${mint}`).setLabel("Refresh").setEmoji("🔄").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("delete").setLabel("Delete").setEmoji("🗑️").setStyle(ButtonStyle.Danger),
+  );
 }
 
 /** Summary table of the watchlist. `spiking` marks rows that meet the watch spike threshold. */

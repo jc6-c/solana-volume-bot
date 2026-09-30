@@ -27,6 +27,8 @@ Replace `data/tracked-wallets.json` with a fresh export from your wallet tracker
 - `/watchlist add token:<mint or ticker>` — watch a token. It's checked every minute and gets a full alert (safety, manipulation, smart money, narrative) as soon as its volume spikes; a summary of all watched tokens posts every hour. Tickers aren't unique on Solana, so the bot picks the highest market cap match and shows the mint to confirm — mint addresses are safest.
 - `/watchlist remove token:<mint or ticker>` / `/watchlist show`
 
+Every token alert and `/check` result has buttons: **Copy CA** (sends you the bare mint, visible only to you), **Refresh** (re-runs the full analysis and updates the message in place), and **Delete** (needs *Manage Messages*, or you ran the `/check`).
+
 The watchlist is saved to `data/watchlist.json`. On Railway, the filesystem resets on each deploy, so attach a volume at `/app/data` to keep it.
 
 ## Tuning

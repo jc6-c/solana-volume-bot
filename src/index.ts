@@ -1,16 +1,18 @@
 import {
+  ButtonInteraction,
   ChatInputCommandInteraction,
   Client,
   EmbedBuilder,
   Events,
   GatewayIntentBits,
+  PermissionFlagsBits,
   REST,
   Routes,
   SlashCommandBuilder,
   type SendableChannels,
 } from "discord.js";
 import { config, required } from "./config.js";
-import { candidateEmbed, ticker, watchlistEmbed } from "./embed.js";
+import { candidateButtons, candidateEmbed, ticker, watchlistEmbed } from "./embed.js";
 import { analyze, scan, type ScanResult } from "./scanner.js";
 import { trackedWallets } from "./smartmoney.js";
 import { isWatchSpike, resolveToken, watchlist, watchStatuses } from "./watchlist.js";
@@ -66,11 +68,12 @@ async function watchChannel(): Promise<SendableChannels> {
   return ch;
 }
 
-/** Message options for an alert: the configured ping plus the embed. */
-function alertMessage(embed: EmbedBuilder) {
+/** Message options for an alert: the configured ping, the embed and its buttons. */
+function alertMessage(embed: EmbedBuilder, mint: string) {
   return {
     content: config.alertMention || undefined,
     embeds: [embed],
+    components: [candidateButtons(mint)],
     allowedMentions: { parse: ["everyone" as const, "roles" as const] },
   };
 }
@@ -88,7 +91,7 @@ async function checkWatchSpikes() {
       if (Date.now() - (watchAlerted.get(item.mint) ?? 0) < config.alertCooldownMin * 60_000) continue;
       watchAlerted.set(item.mint, Date.now());
       const c = await analyze(item.mint);
-      if (c) await (await watchChannel()).send(alertMessage(candidateEmbed(c, "👀🔥 Watchlist spike")));
+      if (c) await (await watchChannel()).send(alertMessage(candidateEmbed(c, "👀🔥 Watchlist spike"), item.mint));
     }
   } catch (err) {
     console.error("[watchlist] spike check failed:", err);
@@ -120,7 +123,7 @@ async function runScan(): Promise<ScanResult | null> {
       const ch = await alertChannel();
       for (const c of result.alerts) {
         lastAlerted.set(c.pair.baseToken.address, Date.now());
-        await ch.send(alertMessage(candidateEmbed(c)));
+        await ch.send(alertMessage(candidateEmbed(c), c.pair.baseToken.address));
       }
     }
     return result;
@@ -188,7 +191,11 @@ async function handleCommand(i: ChatInputCommandInteraction) {
     await i.deferReply();
     const mint = i.options.getString("mint", true).trim();
     const c = await analyze(mint);
-    await i.editReply(c ? { embeds: [candidateEmbed(c, "🔎 Check")] } : "No Solana DEX pair found for that mint.");
+    await i.editReply(
+      c
+        ? { embeds: [candidateEmbed(c, "🔎 Check")], components: [candidateButtons(c.pair.baseToken.address)] }
+        : "No Solana DEX pair found for that mint.",
+    );
   } else if (i.commandName === "watchlist") {
     await handleWatchlist(i);
   } else if (i.commandName === "status") {
@@ -205,6 +212,44 @@ async function handleCommand(i: ChatInputCommandInteraction) {
         `**Smart money:** ${trackedWallets.size} wallets tracked · confirm at ${f.smartMinBuyers}+ buyers${f.smartBypassNarrative ? " (bypasses narrative)" : ""}${f.smartBlockOnExit ? " · blocks coins they're exiting" : ""}`,
       ].join("\n"),
     });
+  }
+}
+
+const refreshing = new Set<string>();
+
+async function handleButton(i: ButtonInteraction) {
+  const [action, mint] = i.customId.split(":");
+  if (action === "ca") {
+    // Bots can't write to the clipboard: reply with the bare address so it's one tap/triple-click to copy.
+    await i.reply({ content: mint, ephemeral: true });
+  } else if (action === "delete") {
+    const isOwnCheck = i.message.interactionMetadata?.user.id === i.user.id;
+    if (!isOwnCheck && !i.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      await i.reply({ content: "You need the Manage Messages permission to delete alerts.", ephemeral: true });
+      return;
+    }
+    await i.deferUpdate();
+    await i.message.delete();
+  } else if (action === "refresh") {
+    // One refresh per token at a time, so button spam can't fire parallel paid narrative calls.
+    if (refreshing.has(mint)) {
+      await i.reply({ content: "Already refreshing this token…", ephemeral: true });
+      return;
+    }
+    refreshing.add(mint);
+    try {
+      await i.deferUpdate();
+      const c = await analyze(mint);
+      if (!c) {
+        await i.followUp({ content: "No Solana DEX pair found for that mint anymore.", ephemeral: true });
+        return;
+      }
+      // Keep the original title prefix ("🚨 Volume spike", "🔎 Check", …); embed titles are "<prefix>: $TICKER — name".
+      const title = i.message.embeds[0]?.title?.split(": $")[0];
+      await i.editReply({ embeds: [candidateEmbed(c, title)], components: [candidateButtons(mint)] });
+    } finally {
+      refreshing.delete(mint);
+    }
   }
 }
 
@@ -230,6 +275,16 @@ client.once(Events.ClientReady, async (c) => {
 });
 
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isButton()) {
+    try {
+      await handleButton(i);
+    } catch (err) {
+      console.error(`[button ${i.customId}] failed:`, err);
+      const msg = { content: "Something went wrong — check the bot logs.", ephemeral: true };
+      await (i.deferred || i.replied ? i.followUp(msg) : i.reply(msg)).catch(() => {});
+    }
+    return;
+  }
   if (!i.isChatInputCommand()) return;
   try {
     await handleCommand(i);
