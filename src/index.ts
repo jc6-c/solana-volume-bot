@@ -241,6 +241,23 @@ client.on(Events.InteractionCreate, async (i) => {
   }
 });
 
+// Network drops (Wi-Fi, sleep, Discord gateway hiccups) surface as errors; discord.js reconnects on
+// its own as long as they're handled, so log them instead of letting them crash the process.
+const NETWORK_ERRORS = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EPIPE"]);
+client.on(Events.Error, (err) => console.error("[discord] client error:", err.message));
+client.on(Events.ShardError, (err) => console.error("[discord] connection error (will reconnect):", err.message));
+client.on(Events.ShardReconnecting, () => console.log("[discord] reconnecting…"));
+client.on(Events.ShardResume, () => console.log("[discord] reconnected"));
+process.on("unhandledRejection", (err) => console.error("[process] unhandled rejection:", err));
+process.on("uncaughtException", (err: NodeJS.ErrnoException) => {
+  if (err.code && NETWORK_ERRORS.has(err.code)) {
+    console.error(`[process] network error ${err.code}, continuing:`, err.message);
+    return;
+  }
+  console.error("[process] fatal error:", err);
+  process.exit(1); // unknown state: exit so the host (or restart loop) starts a fresh process
+});
+
 // Hosts send SIGTERM on redeploy/stop: disconnect cleanly so the old instance doesn't linger.
 for (const sig of ["SIGTERM", "SIGINT"] as const) {
   process.on(sig, async () => {
