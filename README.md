@@ -34,7 +34,9 @@ The watchlist is saved to `data/watchlist.json`. On Railway, the filesystem rese
 ## Tuning
 Filters live in `.env`. Run `/status` to see what's being filtered out. If you get too few alerts, lower `MIN_SPIKE_RATIO` or `MIN_VOLUME_H1_USD`. If you get too many, raise them or `MIN_NARRATIVE_SCORE`.
 
-Each narrative check is one Claude request with up to 4 web searches, cached per token for 3 hours. It only runs on tokens that already passed the volume and safety filters.
+To use Gemini (Google Search grounding) instead of Claude, set `NARRATIVE_PROVIDER=gemini` and `GEMINI_API_KEY`; `NARRATIVE_MODEL` defaults to `gemini-3.5-flash`.
+
+Each narrative check is one LLM request with a few web searches, cached per token for 3 hours. It only runs on tokens that already passed the volume and safety filters.
 
 *Not financial advice. Volume spikes are also how pump-and-dumps look.*
 

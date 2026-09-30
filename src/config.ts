@@ -18,9 +18,11 @@ export const config = {
   // Discord settings are validated in index.ts so the dry-run script works without them.
   discordGuildId: process.env.DISCORD_GUILD_ID || undefined,
 
-  // Set NARRATIVE_ENABLED=false to alert on volume + safety alone (no Anthropic API needed).
+  // Set NARRATIVE_ENABLED=false to alert on volume + safety alone (no LLM API needed).
   narrativeEnabled: process.env.NARRATIVE_ENABLED !== "false",
-  narrativeModel: process.env.NARRATIVE_MODEL || "claude-opus-5",
+  narrativeProvider: process.env.NARRATIVE_PROVIDER === "gemini" ? ("gemini" as const) : ("claude" as const),
+  narrativeModel:
+    process.env.NARRATIVE_MODEL || (process.env.NARRATIVE_PROVIDER === "gemini" ? "gemini-3.5-flash" : "claude-opus-5"),
   minNarrativeScore: num("MIN_NARRATIVE_SCORE", 6),
 
   // Ping added to spike alerts: "@here", "@everyone", a role like "<@&ROLE_ID>", or empty for none.

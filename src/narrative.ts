@@ -1,4 +1,4 @@
-// Narrative scoring: Claude searches the web to judge whether a token rides a real, current narrative.
+// Narrative scoring: Claude or Gemini (NARRATIVE_PROVIDER) searches the web to judge whether a token rides a real, current narrative.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
@@ -61,14 +61,10 @@ function describeToken(pair: Pair, signal: VolumeSignal): string {
   ].join("\n");
 }
 
-export async function scoreNarrative(pair: Pair, signal: VolumeSignal): Promise<Narrative | null> {
-  if (!config.narrativeEnabled) return null;
-  const mint = pair.baseToken.address;
-  const hit = cache.get(mint);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+class RateLimited extends Error {}
 
+async function claudeNarrative(pair: Pair, input: string): Promise<Narrative | null> {
   client ??= new Anthropic();
-  let value: Narrative | null = null;
   try {
     const response = await client.beta.messages.parse({
       model: config.narrativeModel,
@@ -79,24 +75,101 @@ export async function scoreNarrative(pair: Pair, signal: VolumeSignal): Promise<
       fallbacks: "default",
       output_config: { effort: "medium", format: betaZodOutputFormat(NarrativeSchema) },
       tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 4 }],
-      messages: [{ role: "user", content: describeToken(pair, signal) }],
+      messages: [{ role: "user", content: input }],
     });
     if (response.stop_reason === "refusal") {
       console.warn(`[narrative] refused for ${pair.baseToken.symbol}:`, response.stop_details?.category);
-    } else {
-      value = response.parsed_output ?? null;
+      return null;
     }
+    return response.parsed_output ?? null;
   } catch (err) {
+    if (err instanceof Anthropic.RateLimitError) throw new RateLimited();
     if (err instanceof Anthropic.AuthenticationError) {
       console.error("[narrative] Anthropic auth failed - set ANTHROPIC_API_KEY or NARRATIVE_ENABLED=false");
-    } else if (err instanceof Anthropic.RateLimitError) {
-      console.warn("[narrative] rate limited; will retry next scan");
-      return null; // don't cache
     } else if (err instanceof Anthropic.APIError) {
       console.error(`[narrative] API error ${err.status}:`, err.message);
-    } else {
-      console.error("[narrative] failed:", err);
+    } else throw err;
+    return null;
+  }
+}
+
+/** Pull the JSON object out of a model reply (tolerates ```json fences or stray prose) and validate it. */
+export function parseNarrativeJson(text: string): Narrative | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end < start) return null;
+  try {
+    const parsed = NarrativeSchema.safeParse(JSON.parse(text.slice(start, end + 1)));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// Gemini with Google Search grounding. JSON is requested in the prompt and validated with zod rather than
+// via responseJsonSchema, because not every Gemini model allows a response schema together with search.
+async function geminiNarrative(pair: Pair, input: string): Promise<Narrative | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    console.error("[narrative] GEMINI_API_KEY is not set - set it or NARRATIVE_ENABLED=false");
+    return null;
+  }
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.narrativeModel)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: `${SYSTEM}
+
+Reply with ONLY a JSON object (no prose, no code fences) matching this JSON Schema:
+${JSON.stringify(z.toJSONSchema(NarrativeSchema))}`,
+            },
+          ],
+        },
+        contents: [{ role: "user", parts: [{ text: input }] }],
+        tools: [{ google_search: {} }],
+      }),
+    },
+  );
+  if (res.status === 429) throw new RateLimited();
+  if (!res.ok) {
+    console.error(`[narrative] Gemini error ${res.status}:`, (await res.text()).slice(0, 300));
+    return null;
+  }
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+    promptFeedback?: { blockReason?: string };
+  };
+  const cand = data.candidates?.[0];
+  const text = cand?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  const value = parseNarrativeJson(text);
+  if (!value) {
+    const why = data.promptFeedback?.blockReason ?? cand?.finishReason ?? "unparseable reply";
+    console.warn(`[narrative] Gemini gave no usable result for ${pair.baseToken.symbol} (${why}):`, text.slice(0, 200));
+  }
+  return value;
+}
+
+export async function scoreNarrative(pair: Pair, signal: VolumeSignal): Promise<Narrative | null> {
+  if (!config.narrativeEnabled) return null;
+  const mint = pair.baseToken.address;
+  const hit = cache.get(mint);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+
+  let value: Narrative | null = null;
+  try {
+    const input = describeToken(pair, signal);
+    value = config.narrativeProvider === "gemini" ? await geminiNarrative(pair, input) : await claudeNarrative(pair, input);
+  } catch (err) {
+    if (err instanceof RateLimited) {
+      console.warn("[narrative] rate limited; will retry next scan");
+      return null; // don't cache
     }
+    console.error("[narrative] failed:", err);
   }
   cache.set(mint, { at: Date.now(), value });
   return value;
