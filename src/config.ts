@@ -59,7 +59,10 @@ export const config = {
   bundleMinWallets: num("BUNDLE_MIN_WALLETS", 8), // top holders within ±5% of each other
   microBuyUsd: num("MICRO_BUY_USD", 5),
   microBuyShare: num("MICRO_BUY_SHARE", 0.4), // share of recent buys under MICRO_BUY_USD
-  equalSellMin: num("EQUAL_SELL_MIN", 4), // distinct wallets selling within ±3% of the same $ amount
+  equalSellMin: num("EQUAL_SELL_MIN", 4), // distinct wallets selling within ±3% of the same $ amount...
+  equalSellWindowSec: num("EQUAL_SELL_WINDOW_SEC", 120), // ...all within this many seconds of each other
+  maxLiqTurnover: num("MAX_LIQ_TURNOVER", 10), // hourly volume ÷ pool liquidity; established coins are ~0-2
+  instantBondMaxBuys: num("INSTANT_BOND_MAX_BUYS", 5), // pump.fun curve filled in this many buys or fewer
 
   // Safety filters
   maxRugcheckScore: num("MAX_RUGCHECK_SCORE", 5000), // RugCheck raw score; higher = riskier

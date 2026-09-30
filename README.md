@@ -6,7 +6,7 @@ A Discord bot that watches Solana memecoins for abnormal volume, drops tokens th
 1. **Discover** — GeckoTerminal trending + new pools, DexScreener latest profiles + boosts
 2. **Volume spike** — last-hour volume vs. the token's own hourly average (age-adjusted), 5m acceleration, buy ratio, pool turnover
 3. **Safety** — RugCheck: drop tokens with any "danger" risk or a high risk score
-4. **Manipulation check** — catches rug setups that pass RugCheck: many top holders with near-identical balances (supply split across one party's wallets), a flood of sub-$5 bot buys (fake buy count), and several wallets dumping the same $ amount. 2+ red flags = dropped; 1 = warning on the alert.
+4. **Manipulation check** — catches rug setups that pass RugCheck: many top holders with near-identical balances (supply split across one party's wallets), a flood of sub-$5 bot buys (fake buy count), several wallets dumping the same $ amount within a couple of minutes, volume far beyond what the liquidity pool can support (a fake chart: established coins trade ~0–2× their pool per hour), and a pump.fun bonding curve bought out in a handful of buys. 2+ red flags = dropped; 1 = warning on the alert.
 5. **Smart money** — checks recent trades for the 352 wallets in `data/tracked-wallets.json`. If 2+ are net buying, the coin is "confirmed": it jumps to the top and alerts even with a weak narrative. If 2+ are net selling, it's dropped.
 6. **Narrative** — Claude searches X/news for the ticker and scores it 0–10, flagging copycats and fake socials
 
