@@ -7,7 +7,7 @@ A Discord bot that watches Solana memecoins for abnormal volume, drops tokens th
 2. **Volume spike** — last-hour volume vs. the token's own hourly average (age-adjusted), 5m acceleration, buy ratio, pool turnover
 3. **Safety** — RugCheck: drop tokens with any "danger" risk or a high risk score
 4. **Manipulation check** — catches rug setups that pass RugCheck: many top holders with near-identical balances (supply split across one party's wallets), a flood of sub-$5 bot buys (fake buy count), several wallets dumping the same $ amount within a couple of minutes, volume far beyond what the liquidity pool can support (a fake chart: established coins trade ~0–2× their pool per hour), and a pump.fun bonding curve bought out in a handful of buys. 2+ red flags = dropped; 1 = warning on the alert.
-5. **Smart money** — checks recent trades for the 352 wallets in `data/tracked-wallets.json`. If 2+ are net buying, the coin is "confirmed": it jumps to the top and alerts even with a weak narrative. If 2+ are net selling, it's dropped.
+5. **Smart money** — checks recent trades for the wallets in `data/tracked-wallets.json` (copy `data/tracked-wallets.example.json` to start; your real list is gitignored). If 2+ are net buying, the coin is "confirmed": it jumps to the top and alerts even with a weak narrative. If 2+ are net selling, it's dropped.
 6. **Narrative** — Claude searches X/news for the ticker and scores it 0–10, flagging copycats and fake socials
 
 ### Updating the wallet list
@@ -29,7 +29,7 @@ Replace `data/tracked-wallets.json` with a fresh export from your wallet tracker
 
 Every token alert and `/check` result has buttons: **Copy CA** (sends you the bare mint, visible only to you), **Refresh** (re-runs the full analysis and updates the message in place), and **Delete** (needs *Manage Messages*, or you ran the `/check`).
 
-The watchlist is saved to `data/watchlist.json`. On Railway, the filesystem resets on each deploy, so attach a volume at `/app/data` to keep it.
+The watchlist is saved to `data/watchlist.json` (gitignored; see `data/watchlist.example.json` for the format). On Railway, the filesystem resets on each deploy, so attach a volume at `/app/data` to keep it.
 
 ## Tuning
 Filters live in `.env`. Run `/status` to see what's being filtered out. If you get too few alerts, lower `MIN_SPIKE_RATIO` or `MIN_VOLUME_H1_USD`. If you get too many, raise them or `MIN_NARRATIVE_SCORE`.
