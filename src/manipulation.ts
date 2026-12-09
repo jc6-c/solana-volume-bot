@@ -4,6 +4,7 @@
 
 import { config } from "./config.js";
 import { poolTrades, type PoolTrade } from "./gecko.js";
+import { rugcheckFetch } from "./rugcheck.js";
 import type { Pair } from "./sources.js";
 
 export interface ManipulationFlag {
@@ -44,10 +45,11 @@ function tightestCluster(sorted: number[], tolerance: number): number[] {
 }
 
 /** Many top holders with near-identical balances = supply split across wallets controlled by one party. */
-async function bundledSupply(mint: string): Promise<ManipulationFlag | null> {
+async function bundledSupply(mint: string): Promise<ManipulationFlag | null>
+{
   let r: FullReport;
   try {
-    const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`);
+    const res = await rugcheckFetch(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`);
     if (!res.ok) return null;
     r = (await res.json()) as FullReport;
   } catch {
